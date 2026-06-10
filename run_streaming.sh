@@ -45,6 +45,22 @@ if [ -f "$WIDGET_TOML" ]; then
     sed -i 's/"omni.ai.langchain.widget.core" = { version = "3.0.0" }/"omni.ai.langchain.widget.core" = { version = "3.0.0", optional = true }/' "$WIDGET_TOML"
 fi
 
+# Hopper datacenter GPUs (H100/H200/GH200) ship without NVENC hardware, so the
+# livestream video encoder can never initialize and every WebRTC session dies
+# with NV_ENC_ERR_UNSUPPORTED_DEVICE. StreamSDK can fall back to OpenH264
+# software encoding instead; install the codec once with
+# tools/setup_software_encoder.sh.
+if [ -z "${STREAMSDK_USE_SOFTWARE_ENCODE:-}" ] && command -v nvidia-smi >/dev/null 2>&1; then
+    GPU_NAME="$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -1)"
+    case "$GPU_NAME" in
+        *H100*|*H200*|*GH200*)
+            echo "Detected $GPU_NAME (no NVENC hardware encoder) - enabling OpenH264 software encoding."
+            echo "If streaming fails with VIDEO_ENCODER_INIT errors, run tools/setup_software_encoder.sh first."
+            export STREAMSDK_USE_SOFTWARE_ENCODE=1
+            ;;
+    esac
+fi
+
 # Run the streaming version with no window
 ./repo.sh launch dsx_streaming.kit -- \
     --no-window \
