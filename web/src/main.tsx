@@ -10,6 +10,47 @@ const querySignalingServer = params.get("signalingServer");
 const querySignalingPath = params.get("signalingPath");
 const querySignalingPort = params.get("signalingPort");
 
+// Optional NAT workaround for cloud hosts whose NAT/firewall drops unsolicited
+// inbound UDP (common on cloud VMs), which prevents direct WebRTC media from
+// reaching Kit's livestream port (UDP 47998). When a TURN relay is configured
+// (see tools/setup_turn_relay.sh), all media is forced through it.
+// Configure via ?turnUrl=&turnUser=&turnPass= query params or VITE_TURN_URL /
+// VITE_TURN_USERNAME / VITE_TURN_CREDENTIAL env vars. A "{host}" placeholder in
+// the URL is replaced with the resolved streaming server host.
+// Do NOT use Kit's livestream `publicIp` setting for NAT traversal instead —
+// livestream.app 9.0.0 emits corrupted SDP ICE candidates when it is set.
+{
+  const turnUrlRaw = params.get("turnUrl") || import.meta.env.VITE_TURN_URL;
+  if (turnUrlRaw) {
+    const serverHost =
+      params.get("server") ||
+      querySignalingServer ||
+      import.meta.env.VITE_OMNIVERSE_SERVER ||
+      window.location.hostname;
+    const turnUrl = turnUrlRaw.replace("{host}", serverHost);
+    const username =
+      params.get("turnUser") || import.meta.env.VITE_TURN_USERNAME || "";
+    const credential =
+      params.get("turnPass") || import.meta.env.VITE_TURN_CREDENTIAL || "";
+    const NativePC = window.RTCPeerConnection;
+    const PatchedPC = function (
+      this: RTCPeerConnection,
+      config?: RTCConfiguration
+    ) {
+      const cfg: RTCConfiguration = {
+        ...(config ?? {}),
+        iceServers: [{ urls: turnUrl, username, credential }],
+        iceTransportPolicy: "relay",
+      };
+      console.log("[TURN relay] forcing WebRTC media through", turnUrl);
+      return new NativePC(cfg);
+    } as unknown as typeof RTCPeerConnection;
+    PatchedPC.prototype = NativePC.prototype;
+    Object.setPrototypeOf(PatchedPC, NativePC);
+    window.RTCPeerConnection = PatchedPC;
+  }
+}
+
 export default function App() {
   const [fullScreen, setFullScreen] = useState(false);
 

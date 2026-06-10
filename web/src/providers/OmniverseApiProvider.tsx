@@ -162,6 +162,19 @@ export const OmniverseApiProvider = ({
 
   // Handle stream status changes
   const handleStreamStatusChange = useCallback((msg: StreamEvent) => {
+    // A stop/terminate before the stream ever connected means the session
+    // failed (e.g. encoder init failure or exhausted reconnects); surface it
+    // as an error instead of leaving the loading spinner up forever.
+    if (msg.action === eAction.stop || msg.action === eAction.terminate) {
+      setStatus((prev) => {
+        if (prev === OmniverseStreamStatus.connected) {
+          return prev;
+        }
+        onStatusChange?.(OmniverseStreamStatus.error);
+        return OmniverseStreamStatus.error;
+      });
+      return;
+    }
     if (msg.action !== eAction.start) {
       return;
     }
@@ -196,6 +209,16 @@ export const OmniverseApiProvider = ({
     handleStreamStatusChange(msg);
   }, [handleStreamStatusChange]);
 
+  const onStreamStop: StreamHandlerCallback = useCallback((msg) => {
+    defaultOnStreamStop(msg);
+    handleStreamStatusChange(msg);
+  }, [handleStreamStatusChange]);
+
+  const onStreamTerminate: StreamHandlerCallback = useCallback((msg) => {
+    defaultOnStreamTerminate(msg);
+    handleStreamStatusChange(msg);
+  }, [handleStreamStatusChange]);
+
   useEffect(() => {
     // Skip if already initialized
     if (apiInitialized.current) {
@@ -216,13 +239,13 @@ export const OmniverseApiProvider = ({
       onStreamStart,
       onStreamUpdate,
       defaultOnStreamCustomEvent,
-      defaultOnStreamStop,
-      defaultOnStreamTerminate,
+      onStreamStop,
+      onStreamTerminate,
       stream
     );
     setApi(newApi);
 
-  }, [onStreamStart, onStreamUpdate, stream]);
+  }, [onStreamStart, onStreamUpdate, onStreamStop, onStreamTerminate, stream]);
 
   return (
     <OmniverseApiContext.Provider value={{ api, status }}>
