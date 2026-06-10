@@ -1,5 +1,8 @@
 # NVIDIA Omniverse DSX Blueprint for AI Factory Digital Twins
 
+> [!NOTE]
+> **This fork fixes cloud deployment** of the streaming app: OpenH264 software encoding for GPUs without NVENC (H100/H200/GH200 — fixes `NV_ENC_ERR_UNSUPPORTED_DEVICE`), a TURN-over-TCP relay for cloud hosts whose NAT drops inbound UDP (fixes sessions dying with `Got stop event while waiting for client connection`), and enabled public extension registries so a fresh clone builds. See **[CLOUD_DEPLOYMENT.md](CLOUD_DEPLOYMENT.md)** for diagnosis and setup.
+
 #### Windows Explorer's native zip archiver may fail on deeply nested archives due to path length limitations. Use a third-party tool like 7-Zip to extract the content pack successfully.
 
 ## Overview
